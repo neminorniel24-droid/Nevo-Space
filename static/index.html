@@ -2,45 +2,67 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Nevo Space</title><link rel="stylesheet" href="style.css">
+<meta name="theme-color" content="#050505">
+<title>Nevo Space</title><link rel="icon" href="logo.svg" type="image/svg+xml"><link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header><div class="logo"><span class="bolt"></span>NEVO <b>SPACE</b></div>
-<div><button id="signin" class="ghost" hidden>Sign in</button><button id="signout" class="ghost" hidden>Sign out</button></div></header>
+<header><div class="logo"><img src="logo.svg" alt="" width="58" height="33"><span>Nevo Space</span></div>
+<div><button id="security" class="ghost" hidden>Security</button><button id="signin" class="ghost" hidden>Sign in</button><button id="signout" class="ghost" hidden>Sign out</button></div></header>
 
-<section id="auth" class="panel narrow" hidden>
-  <h1 id="authTitle">Sign in</h1>
-  <form id="authForm">
-    <label id="codeRow">Setup code (shown in the server window)<input id="code" autocomplete="off"></label>
-    <label>Password<input id="password" type="password" required autocomplete="current-password"></label>
-    <button>Continue</button><p class="error" id="authError" role="alert"></p>
-  </form>
+<section id="auth" hidden>
+  <div class="slab"><img src="logo.svg" alt="" class="mark"><h2>Your cloud.<br>Your key.</h2><p>Your files stay on your own drives. You decide who gets in.</p></div>
+  <div class="gate">
+    <h1 id="authTitle">Sign in</h1>
+    <form id="authForm">
+      <label id="codeRow">Setup code, shown in the server window<input id="code" autocomplete="off"></label>
+      <label>Password<input id="password" type="password" required autocomplete="current-password"></label>
+      <label id="otpRow">6-digit code from your authenticator app<input id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
+      <button>Unlock</button><p class="error" id="authError" role="alert"></p>
+    </form>
+  </div>
 </section>
 
 <main id="app" hidden>
   <aside>
-    <h2>Drives</h2><div id="drives"></div>
+    <h2>Your drives</h2><div id="drives"></div>
     <details id="addBox"><summary>Connect a drive</summary>
       <form id="addForm">
         <label>Name<input id="dName" required maxlength="60"></label>
-        <label>Folder or drive path<input id="dPath" required placeholder="D:\  or  /mnt/disk"></label>
+        <label>Folder or drive path<input id="dPath" required placeholder="D:\  or  /mnt/d"></label>
         <label class="check"><input id="dPublic" type="checkbox"> Public: anyone with the site address can view and download</label>
         <button>Connect drive</button>
       </form>
     </details>
   </aside>
-  <section>
+  <section class="content">
     <p id="message" class="error" role="alert"></p>
-    <div id="welcome" class="panel">Connect a drive to start storing files.</div>
+    <div id="welcome" class="welcome"><img src="logo.svg" alt=""><h1>Plug in your first drive</h1><p>Open “Connect a drive” and enter a folder that already exists.</p></div>
     <div id="driveView" hidden>
-      <div class="title"><h1 id="driveName"></h1><div id="driveActions"><button id="visibility" class="ghost"></button><button id="disconnect" class="ghost">Disconnect drive</button></div></div>
-      <label id="drop" class="drop"><strong>Drop files here or click to upload</strong>
-        <span>Interrupted upload? Choose the same file again to resume.</span><input id="picker" type="file" multiple></label>
+      <div class="banner"><div><h1 id="driveName"></h1><p id="driveSpace"></p></div><div id="driveActions"><button id="visibility"></button><button id="disconnect">Disconnect drive</button></div></div>
+      <label id="drop" class="drop"><img src="logo.svg" alt=""><span><strong>Drop files here or click to upload</strong>
+        To resume an interrupted upload, choose the same file again.</span><input id="picker" type="file" multiple></label>
       <div id="queue"></div>
       <input id="search" type="search" aria-label="Search files" placeholder="Search files">
       <div id="files" class="grid"></div>
     </div>
   </section>
 </main>
+<dialog id="securityBox" aria-labelledby="secTitle">
+  <div class="dhead"><h1 id="secTitle">Security</h1><button id="closeSec" class="ghost">Close</button></div>
+  <p id="secMessage" role="status"></p>
+  <form id="twoForm"><h3 id="twoTitle"></h3>
+    <label>Current password<input id="twoPass" type="password" required autocomplete="current-password"></label>
+    <label id="twoCodeRow">Current 6-digit code<input id="twoCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></label>
+    <button id="twoButton"></button></form>
+  <form id="confirmForm" hidden><p>In your authenticator app, add an account with this setup key (time-based):</p><code id="secret"></code>
+    <label>6-digit code it shows<input id="confirmCode" inputmode="numeric" maxlength="6" required></label><button>Turn on two-step sign-in</button></form>
+  <form id="passForm"><h3>Change password</h3>
+    <label>Current password<input id="oldPass" type="password" required autocomplete="current-password"></label>
+    <label>New password, at least 10 characters<input id="newPass" type="password" required minlength="10" autocomplete="new-password"></label>
+    <label id="passCodeRow">Current 6-digit code<input id="passCode" inputmode="numeric" maxlength="6"></label>
+    <button>Change password</button></form>
+  <h3>Recent activity</h3><ul id="activity"></ul>
+  <button id="logoutAll" class="ghost">Sign out all devices</button>
+</dialog>
 <script src="script.js"></script>
 </body></html>

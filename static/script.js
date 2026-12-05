@@ -18,6 +18,19 @@ function size(value) {
   while (n >= 1024 && i < units.length - 1) { n /= 1024; i++; }
   return (i ? n.toFixed(1) : n) + ' ' + units[i];
 }
+const ICONS = [
+  [/^(MP4|MKV|MOV|AVI|WEBM)$/, 'M3 5h18v14H3zM10 9l5 3-5 3z'],
+  [/^(JPG|JPEG|PNG|GIF|WEBP|SVG|HEIC)$/, 'M3 4h18v16H3zM3 17l5-6 4 4 3-3 6 6M15 8h.01'],
+  [/^(MP3|WAV|FLAC|OGG|M4A|AAC)$/, 'M9 18V5l11-2v13M9 18a3 2.5 0 1 1-6 0 3 2.5 0 0 1 6 0M20 16a3 2.5 0 1 1-6 0 3 2.5 0 0 1 6 0'],
+  [/^(ZIP|RAR|7Z|TAR|GZ|ISO)$/, 'M4 3h16v18H4zM12 3v3M12 8v2M12 12v2M10 16h4v3h-4z'],
+  [/./, 'M5 3h9l5 5v13H5zM14 3v5h5M8 13h8M8 17h6'],
+];
+function icon(ext) {
+  const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'), path = document.createElementNS(ns, 'path');
+  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
+  path.setAttribute('d', ICONS.find(i => i[0].test(ext))[1]); svg.append(path);
+  return svg;
+}
 function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
   node.append(...children);
@@ -31,6 +44,7 @@ const guard = fn => async (...args) => {
 function showAuth() {
   $('auth').hidden = false; $('app').hidden = true; $('signin').hidden = true;
   $('codeRow').hidden = !state.setup;
+  $('otpRow').hidden = state.setup || !state.twoStep;
   $('authTitle').textContent = state.setup ? 'Create your password' : 'Sign in';
 }
 async function start() {
@@ -38,6 +52,7 @@ async function start() {
   drives = await api('/api/drives');
   if (state.setup || (!state.signedIn && !drives.length)) return showAuth();
   $('auth').hidden = true; $('app').hidden = false;
+  $('security').hidden = !state.signedIn;
   $('signin').hidden = state.signedIn; $('signout').hidden = !state.signedIn;
   $('addBox').hidden = !state.signedIn;
   await render();
@@ -54,7 +69,10 @@ async function render() {
   $('welcome').hidden = !!d; $('driveView').hidden = !d;
   if (!d) return;
   $('driveName').textContent = d.name;
-  $('driveActions').hidden = $('drop').hidden = !state.signedIn;
+  $('driveSpace').textContent = d.total ? `${size(d.free)} free of ${size(d.total)}` : d.public ? 'Public drive' : 'Private drive';
+  $('driveActions').hidden = !state.signedIn;
+  $('drop').hidden = !state.signedIn || !d.online;
+  if (!d.online) $('driveSpace').textContent = 'Offline. Plug the drive in (in WSL, mount it), then refresh.';
   $('visibility').textContent = d.public ? 'Make private' : 'Make public';
   await loadFiles();
 }
@@ -71,9 +89,12 @@ async function loadFiles() {
       if (!confirm(`Permanently delete "${f.name}"?`)) return;
       await api(`/api/drives/${id}/files?name=${encodeURIComponent(f.name)}`, 'DELETE'); await refresh();
     }) }, 'Delete'));
-    const ext = f.name.includes('.') ? f.name.split('.').pop().slice(0, 6).toUpperCase() : 'FILE';
-    return el('article', { className: 'card' }, el('span', { className: 'type' }, ext), el('strong', {}, f.name),
-      el('small', {}, `${size(f.size)} · ${new Date(f.modified * 1000).toLocaleDateString()}`), actions);
+    const ext = f.name.includes('.') ? f.name.split('.').pop().slice(0, 5).toUpperCase() : 'FILE';
+    actions.className = 'actions';
+    return el('article', { className: 'card' },
+      el('div', { className: 'art' }, icon(ext), ext),
+      el('div', { className: 'body' }, el('strong', {}, f.name),
+        el('small', {}, `${size(f.size)}, ${new Date(f.modified * 1000).toLocaleDateString()}`), actions));
   }));
   if (!list.length) $('files').append(el('p', {}, $('search').value ? 'No files match your search.' : 'No files yet.'));
 }
@@ -129,8 +150,8 @@ function addUpload(file, drive) {
 $('authForm').onsubmit = async e => {
   e.preventDefault(); $('authError').textContent = '';
   try {
-    await api(state.setup ? '/api/setup' : '/api/login', 'POST', { password: $('password').value, code: $('code').value });
-    $('password').value = ''; await start();
+    await api(state.setup ? '/api/setup' : '/api/login', 'POST', { password: $('password').value, code: state.setup ? $('code').value : $('otp').value });
+    $('password').value = $('otp').value = ''; await start();
   } catch (err) { $('authError').textContent = err.message; }
 };
 $('signin').onclick = showAuth;
@@ -155,5 +176,30 @@ for (const type of ['dragover', 'dragleave', 'drop']) $('drop').addEventListener
   e.preventDefault(); $('drop').classList.toggle('over', type === 'dragover');
   if (type === 'drop') take(e.dataTransfer.files);
 });
+async function showSecurity() {
+  state = await api('/api/state');
+  $('twoTitle').textContent = state.twoStep ? 'Two-step sign-in is on' : 'Two-step sign-in is off';
+  $('twoButton').textContent = state.twoStep ? 'Turn off two-step sign-in' : 'Set up two-step sign-in';
+  $('twoCodeRow').hidden = $('passCodeRow').hidden = !state.twoStep;
+  $('twoForm').hidden = false; $('confirmForm').hidden = true; $('secret').textContent = '';
+  const events = await api('/api/activity');
+  $('activity').replaceChildren(...events.map(a => el('li', {}, el('strong', {}, a.event), el('small', {}, `${new Date(a.at * 1000).toLocaleString()} from ${a.client}`))));
+}
+const secure = fn => async e => {
+  e?.preventDefault(); $('secMessage').textContent = ''; $('secMessage').className = '';
+  try { await fn(); } catch (err) { $('secMessage').textContent = err.message; $('secMessage').className = 'error'; $('securityBox').scrollTop = 0; }
+};
+const done = async text => { for (const f of $('securityBox').querySelectorAll('form')) f.reset(); await showSecurity(); $('secMessage').textContent = text; $('securityBox').scrollTop = 0; };
+$('security').onclick = guard(async () => { $('secMessage').textContent = ''; await showSecurity(); $('securityBox').showModal(); });
+$('closeSec').onclick = () => { for (const f of $('securityBox').querySelectorAll('form')) f.reset(); $('secret').textContent = ''; $('securityBox').close(); };
+$('twoForm').onsubmit = secure(async () => {
+  const body = { password: $('twoPass').value, code: $('twoCode').value };
+  if (state.twoStep) { await api('/api/two-step/off', 'POST', body); return done('Two-step sign-in turned off.'); }
+  const { secret } = await api('/api/two-step/start', 'POST', body);
+  $('secret').textContent = secret.match(/.{1,4}/g).join(' '); $('twoForm').hidden = true; $('confirmForm').hidden = false;
+});
+$('confirmForm').onsubmit = secure(async () => { await api('/api/two-step/confirm', 'POST', { code: $('confirmCode').value }); await done('Two-step sign-in is on. Other devices were signed out.'); });
+$('passForm').onsubmit = secure(async () => { await api('/api/password', 'POST', { password: $('oldPass').value, new_password: $('newPass').value, code: $('passCode').value }); await done('Password changed. Other devices were signed out.'); });
+$('logoutAll').onclick = secure(async () => { await api('/api/logout-all', 'POST'); location.reload(); });
 window.onbeforeunload = () => pending ? true : undefined;
 guard(start)();

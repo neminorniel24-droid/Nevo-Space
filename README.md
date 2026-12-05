@@ -20,4 +20,15 @@ Then "Connect a drive" with a path such as `D:\`. Files live in a `NevoSpace` fo
 - This is one owner per installation. Public drives are view and download only.
 - No folders yet. Files are not encrypted on disk. Keep backups of anything important.
 - Interrupted downloads resume if your browser or download manager supports it.
-- Forgot your password? Stop the server and delete `database.db` (files are kept; reconnect drives).
+- Forgot your password or lost your phone? Stop the server and run `python main.py --reset-password` with the venv Python.
+
+## Security
+- Turn on two-step sign-in under **Security**.
+- 5 wrong attempts from one address lock it for 15 minutes. Restarting the server clears locks.
+- Sessions end after 12 idle hours or 7 days.
+- Use your own domain name? Start with the environment variable `NEVO_HOSTS=files.example.com`.
+- Not covered: files are not encrypted on disk, there is no virus scanning, and there has been no professional audit.
+- Anyone with access to the computer or drive can read the files. Keep the system updated.
+
+## Tests
+`pip install -r requirements-dev.txt` then `python -m pytest -q`
