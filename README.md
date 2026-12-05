@@ -12,7 +12,7 @@ Nevo Space turns a computer and its drives into a personal cloud. You open it in
 - [First-time setup](#first-time-setup)
 - [Using Nevo Space](#using-nevo-space)
 - [Access from other devices](#access-from-other-devices)
-- [Start automatically on Windows with WSL](#start-automatically-on-windows-with-wsl)
+- [Keep it running](#keep-it-running)
 - [Security](#security)
 - [Configuration](#configuration)
 - [Updating and backing up](#updating-and-backing-up)
@@ -129,22 +129,190 @@ The size shown must match the drive in File Explorer. Then run `sh start.sh`.
 
 ## Access from other devices
 
-Finish setup and turn on two-step sign-in first. Install Tailscale on the computer running Nevo Space and sign in. Run these commands in an administrator terminal.
+This section takes you from a working local Nevo Space to opening it from another device. Follow the steps in order, and use the commands for the system on the computer that **runs** Nevo Space.
 
-| Goal | Command | Who can reach it |
+<p align="center"><img src="docs/tailscale-flow.svg" alt="Six steps: install, sign in, start Nevo Space, secure it, share, test" width="100%"></p>
+
+```mermaid
+flowchart TD
+    A[Install Tailscale on the server computer] --> B[Sign in]
+    B --> C[Start Nevo Space and open localhost:8000]
+    C --> D[Set a password, turn on two-step sign-in]
+    D --> E{Who needs access?}
+    E -->|Only my own devices| F[tailscale serve]
+    E -->|Anyone with the address| G[tailscale funnel]
+    F --> H[Install Tailscale on each of those devices]
+    G --> I[No app needed on visiting devices]
+    H --> J[Open the ts.net address and sign in]
+    I --> J
+```
+
+### Step 1. Install Tailscale
+
+<details open>
+<summary><b>Windows</b> (also use this if Nevo Space runs in WSL)</summary>
+
+1. Download the installer from [tailscale.com/download/windows](https://tailscale.com/download/windows).
+2. Run it and finish the installation.
+3. Install Tailscale on Windows itself. You do not need to install it inside WSL.
+
+</details>
+
+<details>
+<summary><b>Linux</b></summary>
+
+```bash
+curl -fsSL https://tailscale.com/install.sh | sh
+```
+
+See the [Linux installation guide](https://tailscale.com/docs/install/linux) for manual methods.
+
+</details>
+
+<details>
+<summary><b>macOS</b></summary>
+
+1. Install Tailscale using the [macOS installation guide](https://tailscale.com/docs/install/mac). Tailscale recommends the Standalone version. Do not install two versions on the same Mac.
+2. Make the `tailscale` command available:
+   - Standalone version (macOS 13 or later): open Tailscale **Settings**, find the CLI integration section, choose **Show me how**, then **Install Now**.
+   - App Store version: run this in Terminal.
+
+```bash
+alias tailscale="/Applications/Tailscale.app/Contents/MacOS/Tailscale"
+```
+
+For public access on a Mac, read the note under Step 5 first.
+
+</details>
+
+### Step 2. Sign in
+
+| System | What to do |
+|---|---|
+| Windows | Click the Tailscale icon near the clock and choose **Log in** |
+| Linux | Run `sudo tailscale up`, then open the link it prints |
+| macOS | Click the Tailscale icon in the menu bar and log in |
+
+### Step 3. Start Nevo Space
+
+| System | Command, run inside the project folder |
+|---|---|
+| Windows | Double-click `start.bat` |
+| Windows with WSL | `sh start.sh` in the WSL terminal, after mounting a USB drive |
+| Linux and macOS | `sh start.sh` |
+
+Leave that window open and check that `http://localhost:8000` opens on the same computer.
+
+### Step 4. Secure it
+
+1. Create your password using the setup code.
+2. Open **Security** and turn on two-step sign-in.
+3. Keep drives **Private** unless you intend everyone to see their files.
+
+### Step 5. Share it
+
+Choose **one** of the two modes.
+
+**Private: only devices on your Tailscale network**
+
+| System | Where to type | Command |
 |---|---|---|
-| Private | `tailscale serve --bg 8000` | Devices on your Tailscale network |
-| Public | `tailscale funnel --bg 8000` | Anyone with the address. No Tailscale needed on their device |
-| Check | `tailscale serve status` or `tailscale funnel status` | |
-| Turn off | `tailscale serve reset` or `tailscale funnel reset` | |
+| Windows | PowerShell, **Run as administrator** | `tailscale serve --bg 8000` |
+| Linux | Terminal | `sudo tailscale serve --bg 8000` |
+| macOS | Terminal | `tailscale serve --bg 8000` |
 
-Tailscale prints your address, which ends in `.ts.net`. Funnel has [bandwidth limits](https://tailscale.com/docs/features/tailscale-funnel), so large public transfers can be slow.
+**Public: anyone with the address**
 
-After your first sign-in from another device, open **Security > Recent activity** and check that it shows that device's address rather than `127.0.0.1`.
+| System | Where to type | Command |
+|---|---|---|
+| Windows | PowerShell, **Run as administrator** | `tailscale funnel --bg 8000` |
+| Linux | Terminal | `sudo tailscale funnel --bg 8000` |
+| macOS | Terminal | `tailscale funnel --bg 8000` |
 
-**Same Wi-Fi without Tailscale:** on native Windows, Linux or macOS, start with `--lan` and open `http://YOUR-PC-IP:8000`. This connection is not encrypted, so use it only on a network you trust. WSL usually needs extra network setup for this.
+The first time, Tailscale may print a link asking you to enable HTTPS or Funnel. Open it, approve, and run the command again.
 
-## Start automatically on Windows with WSL
+**Note for macOS:** Funnel support differs between the Mac versions, and Tailscale's documentation is not fully consistent about it. If the command is refused, see [Tailscale Funnel](https://tailscale.com/docs/features/tailscale-funnel) and [macOS versions](https://tailscale.com/docs/concepts/macos-variants). The command-line `tailscaled` version supports Funnel.
+
+Your address is printed on screen and looks like `https://computer-name.your-network.ts.net`.
+
+### Step 6. Test from another device
+
+**Private mode**
+
+1. Install Tailscale on the phone or other computer.
+2. Sign in with the **same account**.
+3. Open your `ts.net` address and sign in to Nevo Space.
+
+**Public mode**
+
+1. Use a phone with Wi-Fi and Tailscale turned off.
+2. Open your `ts.net` address and sign in to Nevo Space.
+3. A new address can take a few minutes to start working.
+
+In both modes, open **Security > Recent activity** and check that the sign-in shows that device's address rather than `127.0.0.1`.
+
+### Check or stop sharing
+
+Add `sudo` in front on Linux.
+
+| Task | Command |
+|---|---|
+| Check private sharing | `tailscale serve status` |
+| Check public sharing | `tailscale funnel status` |
+| Stop private sharing | `tailscale serve reset` |
+| Stop public sharing | `tailscale funnel reset` |
+
+Funnel has [bandwidth limits](https://tailscale.com/docs/features/tailscale-funnel), so large public transfers can be slow.
+
+### Same Wi-Fi without Tailscale
+
+On native Windows, Linux or macOS, start with `--lan` (`start.bat --lan` or `sh start.sh --lan`) and open `http://YOUR-PC-IP:8000`. This connection is not encrypted, so use it only on a network you trust. WSL usually needs extra network setup for this.
+
+## Keep it running
+
+The site works only while the server computer is on, awake and online.
+
+### Linux: start automatically
+
+Run this inside the project folder, after running `sh start.sh` once. It assumes the folder path has no spaces.
+
+```bash
+sudo tee /etc/systemd/system/nevospace.service > /dev/null <<UNIT
+[Unit]
+Description=Nevo Space
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=$USER
+WorkingDirectory=$PWD
+ExecStart=$PWD/venv/bin/python main.py
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+sudo systemctl daemon-reload
+sudo systemctl enable --now nevospace
+```
+
+On a new installation, read the setup code with `journalctl -u nevospace`. Stop any copy you started by hand first.
+
+### macOS: keep awake
+
+Keep the Mac plugged in and start the server like this. It stays awake while the server runs.
+
+```bash
+caffeinate -s sh start.sh
+```
+
+### Windows: native
+
+1. Press `Win + R`, type `shell:startup` and press Enter.
+2. Create a shortcut to `start.bat` in that folder.
+3. In PowerShell, run `powercfg /change standby-timeout-ac 0`.
+
+### Windows with WSL: start automatically
 
 This example uses drive `D:` and a copy of the project in your WSL home folder. Replace `YOURNAME` with your WSL user name. Check your numeric user ID with `id -u`; the example assumes `1000`.
 
