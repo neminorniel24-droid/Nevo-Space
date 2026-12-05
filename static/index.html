@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nevo Space</title><link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><div class="logo"><span class="bolt"></span>NEVO <b>SPACE</b></div>
+<div><button id="signin" class="ghost" hidden>Sign in</button><button id="signout" class="ghost" hidden>Sign out</button></div></header>
+
+<section id="auth" class="panel narrow" hidden>
+  <h1 id="authTitle">Sign in</h1>
+  <form id="authForm">
+    <label id="codeRow">Setup code (shown in the server window)<input id="code" autocomplete="off"></label>
+    <label>Password<input id="password" type="password" required autocomplete="current-password"></label>
+    <button>Continue</button><p class="error" id="authError" role="alert"></p>
+  </form>
+</section>
+
+<main id="app" hidden>
+  <aside>
+    <h2>Drives</h2><div id="drives"></div>
+    <details id="addBox"><summary>Connect a drive</summary>
+      <form id="addForm">
+        <label>Name<input id="dName" required maxlength="60"></label>
+        <label>Folder or drive path<input id="dPath" required placeholder="D:\  or  /mnt/disk"></label>
+        <label class="check"><input id="dPublic" type="checkbox"> Public: anyone with the site address can view and download</label>
+        <button>Connect drive</button>
+      </form>
+    </details>
+  </aside>
+  <section>
+    <p id="message" class="error" role="alert"></p>
+    <div id="welcome" class="panel">Connect a drive to start storing files.</div>
+    <div id="driveView" hidden>
+      <div class="title"><h1 id="driveName"></h1><div id="driveActions"><button id="visibility" class="ghost"></button><button id="disconnect" class="ghost">Disconnect drive</button></div></div>
+      <label id="drop" class="drop"><strong>Drop files here or click to upload</strong>
+        <span>Interrupted upload? Choose the same file again to resume.</span><input id="picker" type="file" multiple></label>
+      <div id="queue"></div>
+      <input id="search" type="search" aria-label="Search files" placeholder="Search files">
+      <div id="files" class="grid"></div>
+    </div>
+  </section>
+</main>
+<script src="script.js"></script>
+</body></html>
