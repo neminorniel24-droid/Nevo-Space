@@ -14,6 +14,7 @@ Nevo Space turns a computer and its drives into a personal cloud. You open it in
 - [Access from other devices](#access-from-other-devices)
 - [Keep it running](#keep-it-running)
 - [Launcher and desktop shortcut](#launcher-and-desktop-shortcut)
+- [One-click Windows app](#one-click-windows-app-with-the-logo)
 - [Security](#security)
 - [Configuration](#configuration)
 - [Updating and backing up](#updating-and-backing-up)
@@ -349,6 +350,36 @@ A `.bat` file cannot hold a logo, so the logo sits on the shortcut. The icon fil
 
 Extra options such as `--lan` can be added to the shortcut target. The browser always opens `http://localhost:8000`, so change that address yourself if you use `--port`.
 
+## One-click Windows app (with the logo)
+
+A `.bat` file cannot carry a logo, but a real Windows program can. Nevo Space can be built into **NevoSpace.exe**, which has the cloud-and-key logo as its icon, needs no Python and does everything in one double-click:
+
+- starts the server and opens your browser
+- turns on Tailscale sharing with `--share funnel` (public) or `--share serve` (private)
+- can add a desktop icon and start with Windows
+
+**Get the app.** GitHub builds it for you, free:
+
+1. Open your repository on GitHub, then **Actions > build-windows-app > Run workflow**.
+2. When it finishes, open the run and download **NevoSpace-Windows** under Artifacts. Unzip it to get `NevoSpace.exe`.
+3. Or create a release: run `git tag v1.0` then `git push origin v1.0`. The finished `NevoSpace.exe` appears under **Releases**.
+
+**First run.** Put `NevoSpace.exe` in its own folder, such as `C:\NevoSpace`. The password database is saved next to it, so keep that folder private and do not share the file `database.db`. Double-click it, copy the setup code from the window and create your password.
+
+**Command options.** Run these in PowerShell inside that folder:
+
+| Command | Result |
+|---|---|
+| `.\NevoSpace.exe --install` | Puts a Nevo Space icon with the logo on your desktop |
+| `.\NevoSpace.exe --install --autostart --share funnel` | Adds the icon and also starts Nevo Space, with public sharing, when you sign in to Windows |
+| `.\NevoSpace.exe --share funnel` | Starts and shares publicly once |
+
+Install and sign in to Tailscale first. The first time you share, Tailscale may print a link asking you to enable Funnel or HTTPS. Open it, approve, and the app continues.
+
+**Windows warnings.** The app is not code-signed, so Windows SmartScreen may say "Windows protected your PC" and some antivirus programs may flag programs built this way. Choose **More info > Run anyway** only for a file you built yourself from your own repository.
+
+On Windows, this app reads drives directly, so you do not need WSL and drive paths such as `D:\` work normally.
+
 ## Security
 
 | Protection | Detail |
@@ -376,6 +407,8 @@ Extra options such as `--lan` can be added to the shortcut target. The browser a
 |---|---|
 | `--port 9000` | Use a different port |
 | `--lan` | Accept connections from your local network |
+| `--share funnel` or `--share serve` | Turn on Tailscale sharing when starting |
+| `--open`, `--no-browser` | Open or do not open the browser |
 | `--reset-password` | Set a new password, turn two-step sign-in off and sign out all devices |
 | `NEVO_DB` (environment variable) | Location of the database file |
 | `NEVO_HOSTS` (environment variable) | Extra host names to allow, separated by commas, for example `files.example.com` |
@@ -441,6 +474,7 @@ This is the interface used by the web page. Every request that changes something
 ```text
 Nevo-Space/
   main.py                 Server: sign-in, drives, uploads, downloads
+  launcher.py             Logo banner, browser, Tailscale sharing, Windows shortcuts
   security.py             Passwords, two-step codes, lockout, request checks
   static/                 Web interface, logo, textures and fonts
   tests/test_app.py       Automated tests

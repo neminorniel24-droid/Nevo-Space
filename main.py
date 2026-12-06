@@ -1,5 +1,5 @@
 """Nevo Space - self-hosted cloud storage. Run: python main.py  (add --lan for your Wi-Fi)"""
-import argparse, asyncio, getpass, hashlib, hmac, os, re, secrets, shutil, sqlite3, time
+import argparse, asyncio, getpass, hashlib, hmac, os, re, secrets, shutil, sqlite3, sys, time
 from contextlib import closing
 from pathlib import Path
 
@@ -11,8 +11,10 @@ from starlette.requests import ClientDisconnect
 
 import security as sec
 
-BASE = Path(__file__).resolve().parent
-DB = Path(os.environ.get("NEVO_DB", BASE / "database.db"))
+FROZEN = getattr(sys, "frozen", False)           # true inside the one-click app
+BASE = Path(getattr(sys, "_MEIPASS", None) or Path(__file__).resolve().parent)
+DATA = Path(sys.executable).resolve().parent if FROZEN else BASE   # database lives next to the app
+DB = Path(os.environ.get("NEVO_DB", DATA / "database.db"))
 MAX_CHUNK = 16 * 1024 * 1024
 RESERVE = 200 * 1024 * 1024          # always leave this much free on a drive
 SESSION_SECONDS = 7 * 24 * 3600
@@ -569,8 +571,18 @@ if __name__ == "__main__":
     args = argparse.ArgumentParser()
     args.add_argument("--lan", action="store_true", help="allow other devices on your network (plain HTTP)")
     args.add_argument("--port", type=int, default=8000)
+    args.add_argument("--share", choices=("funnel", "serve"), help="turn on Tailscale sharing: funnel is public, serve is private")
+    args.add_argument("--open", action="store_true", help="open the browser (always on in the one-click app)")
+    args.add_argument("--no-browser", action="store_true")
+    args.add_argument("--install", action="store_true", help="Windows: put a Nevo Space icon on the desktop")
+    args.add_argument("--autostart", action="store_true", help="Windows: start Nevo Space when you sign in")
     args.add_argument("--reset-password", action="store_true", help="set a new password and turn two-step off")
     opts = args.parse_args()
+    import launcher
+    if opts.install or opts.autostart:
+        extra = " ".join(a for a in sys.argv[1:] if a not in ("--install", "--autostart"))
+        launcher.shortcuts(opts.install, opts.autostart, extra)
+        raise SystemExit(0)
     if opts.reset_password:
         new = getpass.getpass("New password (10+ characters): ")
         if len(new) < 10 or new != getpass.getpass("Type it again: "):
@@ -579,7 +591,9 @@ if __name__ == "__main__":
         query("DELETE FROM settings WHERE key IN ('totp','totp_pending','totp_last')")
         query("DELETE FROM logins")
         raise SystemExit("Password changed. Two-step sign-in is off. All devices signed out.")
-    print(f"\n  NEVO SPACE  ->  http://localhost:{opts.port}")
+    launcher.banner()
+    print(f"  NEVO SPACE  ->  http://localhost:{opts.port}")
     if not setting("password"):
         print(f"  Setup code  ->  {SETUP_CODE}\n")
+    launcher.after_start(opts.port, (FROZEN or opts.open) and not opts.no_browser, opts.share)
     uvicorn.run(app, host="0.0.0.0" if opts.lan else "127.0.0.1", port=opts.port, server_header=False)

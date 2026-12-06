@@ -1,0 +1,25 @@
+name: build-windows-app
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -r requirements.txt pyinstaller==6.11.1
+      - run: pyinstaller --onefile --name NevoSpace --icon static/nevo.ico --add-data "static;static" --collect-submodules uvicorn main.py
+      - run: ./dist/NevoSpace.exe --help
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NevoSpace-Windows
+          path: dist/NevoSpace.exe
+      - if: startsWith(github.ref, 'refs/tags/')
+        run: gh release create "${{ github.ref_name }}" dist/NevoSpace.exe --title "Nevo Space ${{ github.ref_name }}" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
