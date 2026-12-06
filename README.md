@@ -1,28 +1,51 @@
 <p align="center"><img src="docs/banner.svg" alt="Nevo Space. Your cloud. Your key." width="100%"></p>
 
-Nevo Space turns a computer and its drives into a personal cloud. You open it in a web browser, sign in, and upload or download your files. The files stay on your own disk. There is no subscription and no third-party storage.
+<p align="center">
+<a href="https://github.com/neminorniel24-droid/Nevo-Space/actions/workflows/tests.yml"><img src="https://github.com/neminorniel24-droid/Nevo-Space/actions/workflows/tests.yml/badge.svg" alt="tests"></a>
+<a href="https://github.com/neminorniel24-droid/Nevo-Space/actions/workflows/build-windows.yml"><img src="https://github.com/neminorniel24-droid/Nevo-Space/actions/workflows/build-windows.yml/badge.svg" alt="Windows app build"></a>
+</p>
+
+**Nevo Space turns a computer and its drives into a personal cloud.** Open it in any web browser, sign in, and upload or download your files, including very large ones. Your files stay on your own disk, in ordinary folders. There is no subscription and no third-party storage.
+
+Nevo Space is built for one owner who wants to reach their own files from anywhere. It is not a multi-user service. If friends want their own cloud, each of them runs their own copy on their own drives.
 
 ## Contents
 
+- [Quick start](#quick-start)
 - [Walkthrough](#walkthrough)
 - [Features](#features)
 - [How it works](#how-it-works)
-- [Requirements](#requirements)
 - [Installation](#installation)
 - [First-time setup](#first-time-setup)
 - [Using Nevo Space](#using-nevo-space)
 - [Access from other devices](#access-from-other-devices)
 - [Keep it running](#keep-it-running)
-- [Launcher and desktop shortcut](#launcher-and-desktop-shortcut)
-- [One-click Windows app](#one-click-windows-app-with-the-logo)
 - [Security](#security)
 - [Configuration](#configuration)
 - [Updating and backing up](#updating-and-backing-up)
 - [Troubleshooting](#troubleshooting)
+- [Frequently asked questions](#frequently-asked-questions)
 - [API reference](#api-reference)
-- [Project structure and tests](#project-structure-and-tests)
-- [Limitations](#limitations)
-- [Credits](#credits)
+- [Project structure, tests and building](#project-structure-tests-and-building)
+- [Limitations and ideas](#limitations-and-ideas)
+- [License and credits](#license-and-credits)
+
+## Quick start
+
+Pick the line that matches your computer. Details for each are under [Installation](#installation).
+
+| Your computer | Fastest way to start |
+|---|---|
+| Windows | Download `NevoSpace.exe` from the project's **Actions** or **Releases** page and double-click it |
+| Windows, running inside WSL | `sh start.sh` in your project folder, after connecting the drive to WSL |
+| Linux or macOS | `sh start.sh` |
+
+Then:
+
+1. Open `http://localhost:8000` (the Windows app opens it for you).
+2. Enter the **setup code** shown in the program window and create a password.
+3. Click **Connect a drive**, enter a folder or drive such as `D:\`, and start uploading.
+4. Turn on **two-step sign-in** under **Security** before you share it with the internet.
 
 ## Walkthrough
 
@@ -32,15 +55,17 @@ Nevo Space turns a computer and its drives into a personal cloud. You open it in
 
 | Feature | What it does |
 |---|---|
-| Large file uploads | Files are sent in 8 MB pieces, so one dropped request does not restart the whole file |
-| Resume | Pause, retry after a connection problem, or choose the same file again after closing the page |
-| Resumable downloads | The server supports partial (range) requests, used by browsers and download managers that can resume |
-| Multiple drives | Connect several disks or folders and see used and free space |
+| Large file uploads | Files are sent in 8 MB pieces, so one dropped request never restarts the whole file |
+| Resume | Pause, recover automatically from connection problems, or choose the same file again after closing the page |
+| Resumable downloads | The server answers partial (range) requests, which browsers and download managers use to resume |
+| Several drives | Connect any number of disks or folders and see used and free space for each |
 | Private and public drives | Private drives need your sign-in. Public drives can be viewed and downloaded by anyone who can reach the site |
 | Search and delete | Find files by name and remove the ones you no longer need |
-| Two-step sign-in | Time-based codes from an authenticator app |
+| Two-step sign-in | Time-based codes from an authenticator app, each accepted only once |
 | Activity log | Recent sign-ins, failed attempts, uploads, deletions and drive changes |
-| Works on phones | The layout adapts to small screens |
+| Safe drive handling | A drive that is unplugged, or a WSL path that is not really mounted, shows as offline instead of silently filling the wrong disk |
+| Windows app | One program with the logo as its icon, that can open the browser, turn on Tailscale sharing and start with Windows |
+| Phone friendly | The layout adapts to small screens |
 
 ## How it works
 
@@ -48,62 +73,81 @@ Nevo Space turns a computer and its drives into a personal cloud. You open it in
 
 1. Nevo Space is a small web server (Python and FastAPI) running on your computer.
 2. By default it listens only on that computer, at `http://localhost:8000`.
-3. When you want access from elsewhere, Tailscale carries the connection to it over HTTPS.
-4. Uploaded files are saved as ordinary files in a `NevoSpace` folder on the drive you connected.
+3. To reach it from elsewhere, Tailscale carries the connection to it over HTTPS.
+4. Uploaded files are saved as ordinary files in a folder named `NevoSpace` on the drive you connected.
+5. Your account (password hash, two-step secret and activity log) is stored in one small file, `database.db`.
 
-Your computer must be switched on, awake, online and running Nevo Space. If it is not, the site is unavailable.
+Your computer must be switched on, awake, online and running Nevo Space. If it is not, the site is unavailable. Nothing is copied anywhere else.
 
 <p align="center"><img src="docs/upload.svg" alt="An upload is interrupted and then resumes from the last saved piece" width="100%"></p>
 
-## Requirements
-
-- Python 3.10 or newer
-- A modern web browser
-- Internet access for the first start, to install the Python libraries
-- A drive formatted as NTFS, exFAT or a Linux file system. FAT32 cannot hold files over 4 GB
-- Optional: a free [Tailscale](https://tailscale.com/download) account for access from other devices. Its free plan is for non-commercial use
-
 ## Installation
 
-Download this repository with **Code > Download ZIP** and extract it, or clone it:
+### Windows app (recommended on Windows)
+
+The Windows app is one program, `NevoSpace.exe`. It has the cloud-and-key logo as its icon and needs no Python. It reads drives directly, so `D:\` works without any extra setup.
+
+**Get it.** GitHub builds it for you, free:
+
+1. Open the repository on GitHub, then **Actions > build-windows-app > Run workflow**.
+2. When the run turns green, open it and download **NevoSpace-Windows** under **Artifacts**. Unzip it to get `NevoSpace.exe`.
+3. Alternatively create a release: `git tag v1.0` then `git push origin v1.0`. The finished program appears under **Releases**.
+
+**Run it.**
+
+1. Create a folder only for the app, for example `C:\NevoSpaceApp`, and put `NevoSpace.exe` in it. The password database is saved next to the program, so keep that folder private.
+2. Double-click `NevoSpace.exe`. Windows may say **Windows protected your PC**, because the program is not code-signed. Choose **More info > Run anyway** if you built it from your own repository.
+3. Copy the setup code from the window and continue with [First-time setup](#first-time-setup).
+
+**Add a desktop icon, start with Windows, and share online.** Run these in PowerShell inside the app folder:
+
+| Command | Result |
+|---|---|
+| `.\NevoSpace.exe --install` | Creates a **Nevo Space** icon with the logo on your desktop, then exits |
+| `.\NevoSpace.exe --install --autostart` | Also starts Nevo Space when you sign in to Windows |
+| `.\NevoSpace.exe --install --autostart --share funnel` | Same, and turns on public Tailscale sharing every time it starts |
+| `.\NevoSpace.exe --share serve` | Starts once with private Tailscale sharing |
+
+Any options you add are saved into the shortcut. Install Tailscale and sign in first (see [Access from other devices](#access-from-other-devices)).
+
+### Windows, Linux or macOS from source
+
+Requirements: Python 3.10 or newer, a modern browser, and internet access on the first start to install the libraries.
 
 ```bash
 git clone https://github.com/neminorniel24-droid/Nevo-Space.git
 cd Nevo-Space
 ```
 
-### Windows
+| System | Start |
+|---|---|
+| Windows | Install [Python](https://www.python.org/downloads/) with **Add python.exe to PATH**, then double-click `start.bat` |
+| Linux and macOS | `sh start.sh` |
 
-Install [Python](https://www.python.org/downloads/) and select **Add python.exe to PATH**. Then double-click `start.bat`.
-
-### Linux and macOS
-
-```bash
-sh start.sh
-```
-
-On Ubuntu or Debian, including WSL, install the virtual environment package first:
-
-```bash
-sudo apt update && sudo apt install -y python3-venv
-```
+`start.bat` creates the Python environment on first run, installs the libraries, opens your browser and restarts the server if it crashes. On Ubuntu or Debian, including WSL, first run `sudo apt update && sudo apt install -y python3-venv`.
 
 ### Windows with WSL and a USB drive
 
-WSL may not connect a USB drive by itself. For drive `D:`:
+WSL does not always connect a USB drive by itself. If it is not connected, WSL shows its own virtual disk (often about 1 TB) instead of your drive. For drive `D:`:
 
 ```bash
 sudo mount -t drvfs D: /mnt/d -o uid=$(id -u),gid=$(id -g)
 df -h /mnt/d
 ```
 
-The size shown must match the drive in File Explorer. Then run `sh start.sh`.
+The size shown must match the drive in File Explorer. Then run `sh start.sh`. Nevo Space refuses a `/mnt/` path whose drive is not really mounted.
+
+`start-wsl.bat` (double-click it in Windows) does this for you: it connects the drive and starts Nevo Space inside WSL. Open the file and check the three settings at the top: your WSL user name, the project folder and the drive letter. `install-shortcut.bat` puts a logo icon on your desktop for either launcher.
+
+### Drive format
+
+Use NTFS or exFAT on Windows. FAT32 cannot hold files over 4 GB. Formatting erases a drive, so copy its files elsewhere first.
 
 ## First-time setup
 
 1. Open `http://localhost:8000`.
-2. Copy the **setup code** from the server window.
-3. Create a password of at least 10 characters. Use one you do not use elsewhere.
+2. Copy the **setup code** from the program window.
+3. Create a password of at least 10 characters. Use one you do not use anywhere else.
 4. Open **Connect a drive**, give it a name and enter the full path of an existing folder or drive.
 
 | System | Example path |
@@ -113,21 +157,25 @@ The size shown must match the drive in File Explorer. Then run `sh start.sh`.
 | Linux | `/media/yourname/disk` |
 | macOS | `/Volumes/disk` |
 
-5. Open **Security** and turn on two-step sign-in. Add the setup key to your authenticator app as a time-based account, then enter the 6-digit code.
+Do not connect the folder that holds the app itself. Nevo Space refuses it, because that would expose the password database.
+
+5. Open **Security** and turn on two-step sign-in. Add the setup key to an authenticator app as a time-based account, then enter the 6-digit code it shows.
 
 ## Using Nevo Space
 
-**Upload.** Drop files on the upload area or click it. Each file shows its progress and speed, with Pause and Cancel buttons.
+**Upload.** Drop files on the upload area or click it. Each file shows its progress and speed, with Pause and Cancel buttons. Several files upload one after another.
 
 **Resume.** If the page was closed or the computer restarted, choose the same file again on the same drive. The upload continues from the saved position.
 
 **Duplicate names.** Existing files are never overwritten. A second `photo.jpg` is saved as `photo (1).jpg`.
 
-**Download and delete.** Use the buttons on each file. Deletion is permanent and asks for confirmation.
+**Search, download and delete.** Type in the search box to filter by name. Use the buttons on each file. Deletion is permanent and asks for confirmation.
 
-**Public and private.** Use **Make public** or **Make private** on the drive. Making a drive public exposes every file on it to anyone who can reach your site.
+**Public and private.** Use **Make public** or **Make private** on the drive. A public drive exposes every file on it to anyone who can reach your site. Use a separate folder for sharing.
 
 **Disconnect.** Removes the drive from Nevo Space. Your files remain on the disk.
+
+**Security panel.** Change your password, turn two-step sign-in on or off, read recent activity, and sign out all devices.
 
 ## Access from other devices
 
@@ -199,7 +247,8 @@ For public access on a Mac, read the note under Step 5 first.
 
 | System | Command, run inside the project folder |
 |---|---|
-| Windows | Double-click `start.bat` |
+| Windows app | Double-click `NevoSpace.exe` or the desktop icon (see [Windows app](#windows-app-recommended-on-windows)) |
+| Windows from source | Double-click `start.bat` |
 | Windows with WSL | `sh start.sh` in the WSL terminal, after mounting a USB drive |
 | Linux and macOS | `sh start.sh` |
 
@@ -213,7 +262,7 @@ Leave that window open and check that `http://localhost:8000` opens on the same 
 
 ### Step 5. Share it
 
-Choose **one** of the two modes.
+Choose **one** of the two modes. The Windows app can do this for you with `--share funnel` or `--share serve`.
 
 **Private: only devices on your Tailscale network**
 
@@ -308,7 +357,7 @@ Keep the Mac plugged in and start the server like this. It stays awake while the
 caffeinate -s sh start.sh
 ```
 
-### Windows: native
+### Windows: from source (start.bat)
 
 1. Press `Win + R`, type `shell:startup` and press Enter.
 2. Create a shortcut to `start.bat` in that folder.
@@ -333,82 +382,41 @@ powercfg /change standby-timeout-ac 0
 
 Run `sh start.sh` once beforehand so the `venv` folder exists. The server starts after you sign in to Windows, with the drive plugged in. Also set closing the laptop lid to **Do nothing** if you want it to stay online.
 
-## Launcher and desktop shortcut
-
-| File | What it does |
-|---|---|
-| `start.bat` | Windows launcher. Creates the Python environment on first run, installs libraries, starts Nevo Space, opens your browser and restarts the server if it crashes |
-| `start-wsl.bat` | Same, for a copy of Nevo Space inside WSL. It connects your USB drive first. Open the file and check the three settings at the top: your WSL user name, the project folder and the drive letter |
-| `install-shortcut.bat` | Puts a **Nevo Space** icon with the logo on your desktop, and can also start Nevo Space when you sign in to Windows |
-
-A `.bat` file cannot hold a logo, so the logo sits on the shortcut. The icon file is `static/nevo.ico`.
-
-1. Double-click `install-shortcut.bat`.
-2. Press **N** to run on Windows, or **W** to run inside WSL.
-3. Press **Y** if you want it to start when you sign in to Windows.
-4. Use the new desktop icon from now on. Run it in a normal window the first time, because the setup code appears there.
-
-Extra options such as `--lan` can be added to the shortcut target. The browser always opens `http://localhost:8000`, so change that address yourself if you use `--port`.
-
-## One-click Windows app (with the logo)
-
-A `.bat` file cannot carry a logo, but a real Windows program can. Nevo Space can be built into **NevoSpace.exe**, which has the cloud-and-key logo as its icon, needs no Python and does everything in one double-click:
-
-- starts the server and opens your browser
-- turns on Tailscale sharing with `--share funnel` (public) or `--share serve` (private)
-- can add a desktop icon and start with Windows
-
-**Get the app.** GitHub builds it for you, free:
-
-1. Open your repository on GitHub, then **Actions > build-windows-app > Run workflow**.
-2. When it finishes, open the run and download **NevoSpace-Windows** under Artifacts. Unzip it to get `NevoSpace.exe`.
-3. Or create a release: run `git tag v1.0` then `git push origin v1.0`. The finished `NevoSpace.exe` appears under **Releases**.
-
-**First run.** Put `NevoSpace.exe` in its own folder, such as `C:\NevoSpace`. The password database is saved next to it, so keep that folder private and do not share the file `database.db`. Double-click it, copy the setup code from the window and create your password.
-
-**Command options.** Run these in PowerShell inside that folder:
-
-| Command | Result |
-|---|---|
-| `.\NevoSpace.exe --install` | Puts a Nevo Space icon with the logo on your desktop |
-| `.\NevoSpace.exe --install --autostart --share funnel` | Adds the icon and also starts Nevo Space, with public sharing, when you sign in to Windows |
-| `.\NevoSpace.exe --share funnel` | Starts and shares publicly once |
-
-Install and sign in to Tailscale first. The first time you share, Tailscale may print a link asking you to enable Funnel or HTTPS. Open it, approve, and the app continues.
-
-**Windows warnings.** The app is not code-signed, so Windows SmartScreen may say "Windows protected your PC" and some antivirus programs may flag programs built this way. Choose **More info > Run anyway** only for a file you built yourself from your own repository.
-
-On Windows, this app reads drives directly, so you do not need WSL and drive paths such as `D:\` work normally.
-
 ## Security
 
 | Protection | Detail |
 |---|---|
 | Passwords | Stored as salted scrypt hashes, never as plain text |
 | Two-step sign-in | 6-digit time-based codes, each accepted once |
-| Lockout | 5 wrong attempts from one address block it for 15 minutes. A further limit of 100 failures across all addresses does not apply at the computer itself |
+| Lockout | 5 wrong attempts from one address block it for 15 minutes. A limit of 100 failures across all addresses does not apply at the computer itself, so outsiders cannot lock you out there |
 | Sessions | End after 12 idle hours or 7 days. Changing the password signs out other devices |
-| Requests | Cross-site requests and unknown host names are refused. Security headers are set |
-| Files | Names are cleaned, links are not followed, and downloads are always saved rather than displayed |
-| Drive identity | A drive whose identity file is missing shows as offline |
+| Requests | Cross-site requests and unknown host names are refused. Security headers are set, and request sizes are limited |
+| Files | Names are cleaned, links are not followed, hidden internal files are never served, and downloads are always saved rather than displayed |
+| Drive identity | A drive whose identity file is missing shows as offline. The folder holding the app cannot be connected |
 
 **What is not protected**
 
-- Files are **not encrypted** on the drive. Anyone holding the drive can read them.
-- The two-step secret is stored in `database.db`. Keep that file private.
+- Files are **not encrypted** on the drive. Anyone holding the drive can read them. Windows BitLocker can encrypt it.
+- The two-step secret is stored in `database.db`. Keep that file private and never commit it.
 - There is no virus scanning.
 - The project has not had a professional security audit.
 
-**Never share or commit `database.db`.** It is already listed in `.gitignore`.
+**Good habits**
+
+- Use a long, unique password and keep two-step sign-in on.
+- Keep drives private unless you mean to share them.
+- After the first sign-in from a new device, check **Security > Recent activity** for the expected address.
+- Keep Windows, Tailscale and your browser updated.
 
 ## Configuration
 
 | Option | Purpose |
 |---|---|
 | `--port 9000` | Use a different port |
-| `--lan` | Accept connections from your local network |
-| `--share funnel` or `--share serve` | Turn on Tailscale sharing when starting |
-| `--open`, `--no-browser` | Open or do not open the browser |
+| `--lan` | Accept connections from your local network (plain HTTP) |
+| `--share funnel` or `--share serve` | Turn on Tailscale sharing when starting: funnel is public, serve is private |
+| `--open` and `--no-browser` | Open or do not open the browser. The Windows app opens it by default |
+| `--install` and `--autostart` | Windows: create a desktop icon, and start with Windows |
 | `--reset-password` | Set a new password, turn two-step sign-in off and sign out all devices |
 | `NEVO_DB` (environment variable) | Location of the database file |
 | `NEVO_HOSTS` (environment variable) | Extra host names to allow, separated by commas, for example `files.example.com` |
@@ -417,14 +425,19 @@ Password reset, with the server stopped:
 
 ```bash
 venv/bin/python main.py --reset-password          # Linux, macOS, WSL
-venv\Scripts\python.exe main.py --reset-password  # Windows
+venv\Scripts\python.exe main.py --reset-password  # Windows from source
+.\NevoSpace.exe --reset-password                   # Windows app
 ```
+
+The database is `database.db`. With the Windows app it sits next to `NevoSpace.exe`. From source it sits in the project folder.
 
 ## Updating and backing up
 
-To update, stop the server, then run `git pull` or copy the new files over the old ones, and start it again. Your `database.db` and drives are kept.
+**Update the Windows app:** close it, replace `NevoSpace.exe` with the new one, and start it again. Your `database.db` and drives are kept.
 
-Nevo Space is **not a backup**. A pendrive can fail or be lost. Keep a second copy of anything important on another device.
+**Update from source:** stop the server, run `git pull` (or copy the new files over the old ones), and start it again.
+
+Nevo Space is **not a backup**. A pendrive can fail or be lost. Keep a second copy of anything important on another device. To keep your account, copy `database.db` somewhere private.
 
 Before unplugging a drive, stop the server. In WSL run `sudo umount /mnt/d`, then eject it in Windows.
 
@@ -432,18 +445,41 @@ Before unplugging a drive, stop the server. In WSL run `sudo umount /mnt/d`, the
 
 | Problem | Solution |
 |---|---|
+| `.\NevoSpace.exe` is "not found" in a WSL window | WSL is a Linux terminal. Open Windows PowerShell for the Windows app |
+| Windows says "protected your PC" | The program is not code-signed. Choose **More info > Run anyway** for a file you built yourself |
 | "No folder found at ..." | Create the folder first and enter its full path |
-| WSL shows about 1007 GB for a small drive | That is likely WSL's virtual disk. Mount the drive as shown under Installation |
+| "That location holds the Nevo Space app itself" | Connect a different drive or folder. Do not connect the app's own folder |
+| WSL shows about 1007 GB for a small drive | That is WSL's virtual disk. Mount the drive as shown under Installation |
 | Drive shows **Offline** | Plug it in, mount it if using WSL, and refresh |
 | "Address already in use" | Another copy is running. Close it, or use `--port` |
+| `--install` made an icon but the app did not start | `--install` only creates shortcuts. Start Nevo Space from the new icon |
 | "Too many wrong attempts" | Wait 15 minutes, or restart the server |
-| Large upload fails near 4 GB | The drive is probably FAT32. Copy its files elsewhere before reformatting as exFAT, because formatting erases it |
+| Large upload fails near 4 GB | The drive is probably FAT32. Copy its files elsewhere and reformat as exFAT |
 | "Not enough free space" | Free some space. About 200 MB is kept in reserve |
 | "This address is not allowed" | Add your host name to `NEVO_HOSTS` |
-| Two-step codes are rejected | Set your phone and computer clocks to automatic |
-| Public address does not open | Check that the server is running and `tailscale funnel status` shows it on. A new address can take a few minutes |
+| Two-step codes are rejected | Set your phone and computer clocks to automatic time |
+| "Tailscale was not found" | Install Tailscale and sign in, then start Nevo Space again |
+| Sharing prints a link | Tailscale needs Funnel or HTTPS enabled. Open the link, approve, and wait |
+| Public address does not open | Check that Nevo Space is running and `tailscale funnel status` shows it on. A new address can take a few minutes |
+| Forgot the password or lost the phone | Run the password reset command above |
 
 Unfinished uploads are stored in `NevoSpace/.nevo_tmp` on the drive. Cancel an upload to remove its partial file.
+
+## Frequently asked questions
+
+**Can I reach my files when my computer is off?** No. Files live on that computer's drives. Keep it on, or use an always-on computer as the server.
+
+**Can other people have their own accounts on my drives?** Not yet. Each installation has one owner. Friends should run their own copy on their own drives. Multi-user accounts are listed under ideas below.
+
+**Is it free?** The software is. Public sharing uses Tailscale Funnel, whose free plan is [for non-commercial use](https://tailscale.com/pricing?plan=personal) and has [bandwidth limits](https://tailscale.com/docs/features/tailscale-funnel). You pay only for your own electricity, internet and drives.
+
+**How big can a file be?** Limited by free space and the drive format, not by Nevo Space. FAT32 stops at 4 GB. Very large public transfers may be slow because of the Funnel limits.
+
+**Does it work on a phone?** Yes. The website adapts to small screens. There is no separate phone app.
+
+**Is my data encrypted?** In transit, yes: Tailscale uses HTTPS. On the disk, no.
+
+**Can I use my own domain?** You can place Nevo Space behind your own reverse proxy and add the host name to `NEVO_HOSTS`. This is not covered by the guide.
 
 ## API reference
 
@@ -469,36 +505,64 @@ This is the interface used by the web page. Every request that changes something
 | `PUT /api/uploads/{id}?offset=` | Owner | Send the next piece, at most 16 MB |
 | `DELETE /api/uploads/{id}` | Owner | Cancel an upload |
 
-## Project structure and tests
+## Project structure, tests and building
 
 ```text
 Nevo-Space/
   main.py                 Server: sign-in, drives, uploads, downloads
-  launcher.py             Logo banner, browser, Tailscale sharing, Windows shortcuts
   security.py             Passwords, two-step codes, lockout, request checks
-  static/                 Web interface, logo, textures and fonts
+  launcher.py             Logo banner, browser, Tailscale sharing, Windows shortcuts
+  static/                 Web interface, logo, textures, fonts and nevo.ico
   tests/test_app.py       Automated tests
   docs/                   Images used in this README
-  .github/workflows/      Test workflow for Windows and Linux
+  tools/make-shortcut.ps1 Desktop shortcut maker used by install-shortcut.bat
+  .github/workflows/      Test workflow and Windows app build workflow
   start.bat, start.sh     Start scripts
+  start-wsl.bat           Windows launcher for a WSL copy
+  install-shortcut.bat    Desktop icon for the launchers
   requirements.txt        Libraries needed to run
   requirements-dev.txt    Libraries needed to test
 ```
 
-With the virtual environment active:
+**Run the tests** with the virtual environment active:
 
 ```bash
 pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-## Limitations
+GitHub runs them on Windows and Linux for every push.
 
-- One owner per installation. Other people should run their own copy.
-- No folders inside a drive.
-- No file previews or share links for single files.
-- Testing so far has mainly been on Linux. Native Windows, macOS and very large files (such as 100 GB) need more testing.
+**Build the Windows app yourself** on Windows:
 
-## Credits
+```powershell
+pip install -r requirements.txt pyinstaller
+pyinstaller --onefile --name NevoSpace --icon static/nevo.ico --add-data "static;static" --collect-submodules uvicorn main.py
+```
 
-Built with [FastAPI](https://fastapi.tiangolo.com/) and [Uvicorn](https://www.uvicorn.org/). The Unbounded and Manrope fonts are included under the SIL Open Font License; see the license files in `static/`.
+The program appears in `dist\NevoSpace.exe`.
+
+## Limitations and ideas
+
+**Limitations today**
+
+- One owner per installation.
+- No folders inside a drive, and no file previews.
+- No share links for single files.
+- Files are not encrypted on disk, and there is no virus scanning.
+- Testing so far was mainly on Linux. Native Windows, macOS and very large files (such as 100 GB) need more real-world testing.
+- The Windows app is not code-signed, so Windows shows a warning on first run.
+
+**Ideas, not promises**
+
+- User accounts with private folders and storage limits
+- Folders and drag-and-drop moves
+- Share links with expiry dates
+- Encryption of stored files
+- A signed Windows installer
+
+## License and credits
+
+No license has been chosen yet. Until one is added, all rights are reserved by the author. If you want others to use and change the project, add a license file such as MIT.
+
+Built with [FastAPI](https://fastapi.tiangolo.com/) and [Uvicorn](https://www.uvicorn.org/), and bundled with [PyInstaller](https://pyinstaller.org/). Remote access uses [Tailscale](https://tailscale.com/). The Unbounded and Manrope fonts are included under the SIL Open Font License; see the license files in `static/`.
