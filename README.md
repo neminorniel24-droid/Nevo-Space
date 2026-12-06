@@ -13,6 +13,7 @@ Nevo Space turns a computer and its drives into a personal cloud. You open it in
 - [Using Nevo Space](#using-nevo-space)
 - [Access from other devices](#access-from-other-devices)
 - [Keep it running](#keep-it-running)
+- [Launcher and desktop shortcut](#launcher-and-desktop-shortcut)
 - [Security](#security)
 - [Configuration](#configuration)
 - [Updating and backing up](#updating-and-backing-up)
@@ -330,6 +331,23 @@ powercfg /change standby-timeout-ac 0
 ```
 
 Run `sh start.sh` once beforehand so the `venv` folder exists. The server starts after you sign in to Windows, with the drive plugged in. Also set closing the laptop lid to **Do nothing** if you want it to stay online.
+
+## Launcher and desktop shortcut
+
+| File | What it does |
+|---|---|
+| `start.bat` | Windows launcher. Creates the Python environment on first run, installs libraries, starts Nevo Space, opens your browser and restarts the server if it crashes |
+| `start-wsl.bat` | Same, for a copy of Nevo Space inside WSL. It connects your USB drive first. Open the file and check the three settings at the top: your WSL user name, the project folder and the drive letter |
+| `install-shortcut.bat` | Puts a **Nevo Space** icon with the logo on your desktop, and can also start Nevo Space when you sign in to Windows |
+
+A `.bat` file cannot hold a logo, so the logo sits on the shortcut. The icon file is `static/nevo.ico`.
+
+1. Double-click `install-shortcut.bat`.
+2. Press **N** to run on Windows, or **W** to run inside WSL.
+3. Press **Y** if you want it to start when you sign in to Windows.
+4. Use the new desktop icon from now on. Run it in a normal window the first time, because the setup code appears there.
+
+Extra options such as `--lan` can be added to the shortcut target. The browser always opens `http://localhost:8000`, so change that address yourself if you use `--port`.
 
 ## Security
 
