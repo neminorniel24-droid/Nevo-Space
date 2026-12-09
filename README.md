@@ -42,6 +42,8 @@ Pick the line that matches your computer. Details for each are under [Installati
 
 Every command for every system, with a comment on each line, is in [COMMANDS.md](COMMANDS.md).
 
+**Using an AI assistant?** Give it this repository and ask it to set Nevo Space up. [AGENTS.md](AGENTS.md) tells it the exact steps, checks and safety rules, from installation to Tailscale.
+
 Then:
 
 1. Open `http://localhost:8000` (the Windows app opens it for you).
