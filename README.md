@@ -40,6 +40,8 @@ Pick the line that matches your computer. Details for each are under [Installati
 | Windows, running inside WSL | `sh start.sh` in your project folder, after connecting the drive to WSL |
 | Linux or macOS | `sh start.sh` |
 
+Every command for every system, with a comment on each line, is in [COMMANDS.md](COMMANDS.md).
+
 Then:
 
 1. Open `http://localhost:8000` (the Windows app opens it for you).
@@ -109,6 +111,8 @@ The Windows app is one program, `NevoSpace.exe`. It has the cloud-and-key logo a
 | `.\NevoSpace.exe --share serve` | Starts once with private Tailscale sharing |
 
 Any options you add are saved into the shortcut. Install Tailscale and sign in first (see [Access from other devices](#access-from-other-devices)).
+
+**Sharing on Windows may need administrator rights.** If the app window says sharing failed, run the sharing command once in **PowerShell as administrator**, for example `tailscale funnel --bg 8000`. Tailscale remembers it, so the address keeps working after restarts and you can leave `--share` off. Check with `tailscale funnel status` (public) or `tailscale serve status` (private). Only one mode is active at a time: turning on one replaces the other.
 
 ### Windows, Linux or macOS from source
 
@@ -280,7 +284,7 @@ Choose **one** of the two modes. The Windows app can do this for you with `--sha
 | Linux | Terminal | `sudo tailscale funnel --bg 8000` |
 | macOS | Terminal | `tailscale funnel --bg 8000` |
 
-The first time, Tailscale may print a link asking you to enable HTTPS or Funnel. Open it, approve, and run the command again.
+The first time, Tailscale may print a link asking you to enable HTTPS or Funnel. Open it, approve, and run the command again. Tailscale keeps the setting after a restart. Turning on funnel replaces serve, and the other way round.
 
 **Note for macOS:** Funnel support differs between the Mac versions, and Tailscale's documentation is not fully consistent about it. If the command is refused, see [Tailscale Funnel](https://tailscale.com/docs/features/tailscale-funnel) and [macOS versions](https://tailscale.com/docs/concepts/macos-variants). The command-line `tailscaled` version supports Funnel.
 
@@ -460,6 +464,7 @@ Before unplugging a drive, stop the server. In WSL run `sudo umount /mnt/d`, the
 | Two-step codes are rejected | Set your phone and computer clocks to automatic time |
 | "Tailscale was not found" | Install Tailscale and sign in, then start Nevo Space again |
 | Sharing prints a link | Tailscale needs Funnel or HTTPS enabled. Open the link, approve, and wait |
+| Sharing failed or the address is still private | On Windows, run `tailscale funnel --bg 8000` once in PowerShell as administrator, then check `tailscale funnel status` |
 | Public address does not open | Check that Nevo Space is running and `tailscale funnel status` shows it on. A new address can take a few minutes |
 | Forgot the password or lost the phone | Run the password reset command above |
 
