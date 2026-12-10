@@ -53,3 +53,11 @@ dialog::backdrop{background:#000c}.dhead{display:flex;justify-content:space-betw
 dialog form{border-top:1px solid var(--line);margin-top:20px;padding-top:4px}
 code{display:block;font-size:18px;color:var(--y);overflow-wrap:anywhere;margin-bottom:14px;user-select:all}
 #activity{list-style:none;padding:0;max-height:220px;overflow:auto}#activity li{padding:9px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}#activity small{display:block;color:var(--dim)}
+
+#tools{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap}
+#crumbs{display:flex;align-items:center;flex-wrap:wrap;gap:4px;margin-top:16px;color:var(--dim)}
+.crumb{background:none;border:0;padding:6px 8px;color:var(--y);font:inherit;font-weight:700;cursor:pointer;text-decoration:underline}
+.card.dir .art{background:#1a1603;color:var(--y)}
+.link{display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap;border-top:1px solid var(--line);margin-top:18px;padding-top:18px}
+.qr{background:#fff;border-radius:8px;padding:6px;flex:none}.link>div{display:grid;gap:8px;min-width:200px;flex:1}
+.link code{overflow-wrap:anywhere;user-select:all}

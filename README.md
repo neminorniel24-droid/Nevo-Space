@@ -175,7 +175,11 @@ Do not connect the folder that holds the app itself. Nevo Space refuses it, beca
 
 **Duplicate names.** Existing files are never overwritten. A second `photo.jpg` is saved as `photo (1).jpg`.
 
-**Search, download and delete.** Type in the search box to filter by name. Use the buttons on each file. Deletion is permanent and asks for confirmation.
+**Folders.** Click **Upload a folder** or drag a folder from your computer onto the drop area. The folder structure is kept. Use **New folder** to make an empty one, click a folder to open it, and use the path above the list to go back. Folders can be 20 levels deep. Deleting a folder deletes everything inside it after a confirmation.
+
+**Connect a device.** The **Connect a device** button shows each address that reaches this computer (Tailscale, same Wi-Fi when started with `--lan`, or your own) with a link to copy and a QR code to scan with a phone. The QR code is only the address, it does not sign anyone in, so the person still needs the password. Anyone who is not on your Tailscale account cannot open a private address.
+
+**Search, download and delete.** Type in the search box to filter by name, including inside folders. Use the buttons on each file. Deletion is permanent and asks for confirmation.
 
 **Public and private.** Use **Make public** or **Make private** on the drive. A public drive exposes every file on it to anyone who can reach your site. Use a separate folder for sharing.
 
@@ -505,9 +509,13 @@ This is the interface used by the web page. Every request that changes something
 | `GET /api/drives` | Public drives for anyone | List drives |
 | `POST /api/drives` | Owner | Connect a drive |
 | `PATCH /api/drives/{id}`, `DELETE /api/drives/{id}` | Owner | Change visibility or disconnect |
-| `GET /api/drives/{id}/files?q=` | Owner, or anyone if public | List and search files |
-| `GET /api/drives/{id}/download?name=` | Owner, or anyone if public | Download a file |
-| `DELETE /api/drives/{id}/files?name=` | Owner | Delete a file |
+| `GET /api/drives/{id}/files?path=&q=` | Owner, or anyone if public | List a folder, or search this folder and everything inside it |
+| `GET /api/drives/{id}/download?name=` | Owner, or anyone if public | Download a file (`name` is its path, such as `photos/trip/a.jpg`) |
+| `DELETE /api/drives/{id}/files?name=` | Owner | Delete a file, or a folder with everything in it |
+| `POST /api/drives/{id}/folders` | Owner | Create a folder (body: `{"path": "photos/2026"}`) |
+| `GET /api/connect` | Owner | Addresses for connecting another device (Tailscale, same Wi-Fi, your own) |
+| `PUT /api/connect/custom` | Owner | Save or clear your own address |
+| `GET /api/connect/qr.svg?url=` | Owner | QR code image for an http or https address |
 | `POST /api/uploads` | Owner | Start or find an upload and get its position |
 | `PUT /api/uploads/{id}?offset=` | Owner | Send the next piece, at most 16 MB |
 | `DELETE /api/uploads/{id}` | Owner | Cancel an upload |
@@ -554,7 +562,7 @@ The program appears in `dist\NevoSpace.exe`.
 **Limitations today**
 
 - One owner per installation.
-- No folders inside a drive, and no file previews.
+- No file previews, and a folder cannot be downloaded as one zip file yet. File names that start with a dot lose the dot.
 - No share links for single files.
 - Files are not encrypted on disk, and there is no virus scanning.
 - Testing so far was mainly on Linux. Native Windows, macOS and very large files (such as 100 GB) need more real-world testing.
@@ -563,7 +571,7 @@ The program appears in `dist\NevoSpace.exe`.
 **Ideas, not promises**
 
 - User accounts with private folders and storage limits
-- Folders and drag-and-drop moves
+- Moving files between folders, and downloading a folder as a zip
 - Share links with expiry dates
 - Encryption of stored files
 - A signed Windows installer

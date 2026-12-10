@@ -1,5 +1,5 @@
 """Console banner, browser, Tailscale sharing and Windows shortcuts for the one-click app."""
-import os, shutil, subprocess, sys, threading, webbrowser
+import json, os, shutil, subprocess, sys, threading, webbrowser
 from pathlib import Path
 
 YELLOW, RESET = "\033[93m", "\033[0m"
@@ -36,7 +36,9 @@ def share(mode, port):
     try:
         done = subprocess.run([exe, mode, "--bg", str(port)], timeout=180)
         if done.returncode:
-            print("  Sharing failed. Is Tailscale signed in? On Linux, run the app with sudo, or use: sudo tailscale operator --user=$USER\n")
+            hint = ("Run this once in PowerShell as administrator: tailscale " + mode + " --bg " + str(port)
+                    if os.name == "nt" else "On Linux, try: sudo tailscale operator --user=$USER")
+            print(f"  Sharing failed. Is Tailscale signed in? {hint}\n")
             return
         subprocess.run([exe, mode, "status"], timeout=30)
         print()
@@ -66,3 +68,25 @@ def shortcuts(desktop, startup, arguments):
                 f"$l.WorkingDirectory = '{quote(str(Path(target).parent))}'; $l.IconLocation = '{quote(target)},0';"
                 f"$l.WindowStyle = {style}; $l.Save(); Write-Host 'Created {folder} shortcut'")
     subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", "; ".join(script)], check=True)
+
+
+def tailscale_info():
+    """Ask Tailscale for this computer's address and whether sharing is public, private or off."""
+    info, exe = {"name": None, "mode": "unknown"}, tailscale_path()
+    if not exe:
+        return info
+    quiet = {"capture_output": True, "text": True, "timeout": 6}
+    if os.name == "nt":
+        quiet["creationflags"] = 0x08000000        # no console window flash
+    try:
+        status = subprocess.run([exe, "status", "--json"], **quiet)
+        name = ((json.loads(status.stdout or "{}").get("Self") or {}).get("DNSName") or "").rstrip(".")
+        info["name"] = name or None
+        sharing = subprocess.run([exe, "serve", "status", "--json"], **quiet)
+        if sharing.returncode == 0:
+            config = json.loads(sharing.stdout or "{}")
+            funnel, web = config.get("AllowFunnel") or {}, config.get("Web") or {}
+            info["mode"] = "public" if any(funnel.values()) else "private" if web else "off"
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        pass
+    return info

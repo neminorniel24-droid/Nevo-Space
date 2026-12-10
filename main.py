@@ -1,15 +1,19 @@
 """Nevo Space - self-hosted cloud storage. Run: python main.py  (add --lan for your Wi-Fi)"""
-import argparse, asyncio, getpass, hashlib, hmac, os, re, secrets, shutil, sqlite3, sys, time
+import argparse, asyncio, getpass, hashlib, hmac, io, os, re, secrets, shutil, socket, sqlite3, sys, time
 from contextlib import closing
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from urllib.parse import urlparse
+
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.requests import ClientDisconnect
 
+import launcher
 import security as sec
+import segno
 
 FROZEN = getattr(sys, "frozen", False)           # true inside the one-click app
 BASE = Path(getattr(sys, "_MEIPASS", None) or Path(__file__).resolve().parent)
@@ -41,6 +45,8 @@ for statement in (
     query(statement)
 if "marker" not in [c["name"] for c in query("PRAGMA table_info(drives)")]:
     query("ALTER TABLE drives ADD COLUMN marker TEXT")
+if "folder" not in [c["name"] for c in query("PRAGMA table_info(uploads)")]:
+    query("ALTER TABLE uploads ADD COLUMN folder TEXT DEFAULT ''")
 if os.name != "nt":
     os.chmod(DB, 0o600)
 
@@ -184,6 +190,15 @@ class NewUpload(BaseModel):
     name: str = Field(min_length=1, max_length=500)
     size: int = Field(ge=0, le=2**62)
     fingerprint: str = Field(max_length=100)
+    folder: str = Field(default="", max_length=1000)
+
+
+class Folder(BaseModel):
+    path: str = Field(min_length=1, max_length=1000)
+
+
+class Link(BaseModel):
+    url: str = Field(default="", max_length=300)
 
 
 @app.get("/api/state")
@@ -370,13 +385,73 @@ def numbered(name, n):
     return clean_name(trim(stem, 240 - len(tail.encode())) + tail)
 
 
-def file_in(drive, name):
-    root = root_of(drive)
-    path = root / name
-    # the exact listed name is required, so Windows short names cannot reach hidden files
-    if clean_name(name) != name or name not in os.listdir(root) or path.is_symlink() or not path.is_file():
-        raise HTTPException(404, "File not found")
-    return path
+MAX_DEPTH, SEARCH_LIMIT = 20, 20000
+
+
+def split_path(rel):
+    """Split a path sent by the browser. Anything odd is treated as not found."""
+    if "\\" in rel or "\x00" in rel or len(rel) > 1000:
+        raise HTTPException(404, "Not found")
+    parts = rel.split("/") if rel else []
+    if len(parts) > MAX_DEPTH or any(p in ("", ".", "..") or clean_name(p) != p for p in parts):
+        raise HTTPException(404, "Not found")
+    return parts
+
+
+def locate(drive, rel, kind=None):
+    """Find an existing file or folder by its path inside the drive's NevoSpace folder."""
+    parts, here = split_path(rel), root_of(drive)
+    for i, part in enumerate(parts):
+        # the exact listed name is required, so Windows short names cannot reach hidden files
+        if part not in os.listdir(here):
+            raise HTTPException(404, "Not found")
+        here = here / part
+        if here.is_symlink() or (i < len(parts) - 1 and not here.is_dir()):
+            raise HTTPException(404, "Not found")
+    if (kind == "file" and not here.is_file()) or (kind == "dir" and not here.is_dir()):
+        raise HTTPException(404, "Not found")
+    return here, parts
+
+
+def upload_parts(folder):
+    """Clean the folder path of an upload. Every part is made safe, so nothing can climb out."""
+    parts = [clean_name(p) for p in folder.replace("\\", "/").split("/") if p not in ("", ".")]
+    if len(parts) > MAX_DEPTH:
+        raise HTTPException(400, f"Folders can be at most {MAX_DEPTH} levels deep")
+    return parts
+
+
+def ensure_dir(root, parts, create=True):
+    """Return the folder for parts, creating missing ones. With create=False only check what exists."""
+    here = root
+    for part in parts:
+        if part not in os.listdir(here):
+            if not create:
+                return here
+            try:
+                (here / part).mkdir()
+            except FileExistsError:     # a case-insensitive file system has it under another spelling
+                part = next((n for n in os.listdir(here) if n.lower() == part.lower()), None)
+                if part is None:
+                    raise HTTPException(400, "Could not create the folder")
+            except OSError:
+                raise HTTPException(400, "Could not create the folder here. The path may be too long.")
+        here = here / part
+        if here.is_symlink() or not here.is_dir():
+            raise HTTPException(400, f'A file named "{part}" is in the way of this folder')
+    return here
+
+
+def entry_item(entry, parent):
+    try:
+        folder = entry.is_dir(follow_symlinks=False)
+        if not (folder or entry.is_file(follow_symlinks=False)) or clean_name(entry.name) != entry.name:
+            return None
+        info = entry.stat(follow_symlinks=False)
+    except (OSError, UnicodeError):
+        return None
+    return {"name": entry.name, "path": parent, "type": "folder" if folder else "file",
+            "size": "0" if folder else str(info.st_size), "modified": info.st_mtime}
 
 
 @app.get("/api/drives")
@@ -452,26 +527,58 @@ def disconnect(drive_id: int, request: Request):
 
 
 @app.get("/api/drives/{drive_id}/files")
-def files(drive_id: int, request: Request, q: str = ""):
-    result = []
-    for entry in os.scandir(root_of(get_drive(drive_id, request))):
-        if entry.is_file(follow_symlinks=False) and clean_name(entry.name) == entry.name and q.lower() in entry.name.lower():
-            info = entry.stat()
-            result.append({"name": entry.name, "size": str(info.st_size), "modified": info.st_mtime})
-    return sorted(result, key=lambda f: -f["modified"])
+def files(drive_id: int, request: Request, q: str = "", path: str = ""):
+    base, parts = locate(get_drive(drive_id, request), path, "dir")
+    here, needle, result = "/".join(parts), q.lower(), []
+    todo, seen = [(base, here)], 0
+    while todo and seen < SEARCH_LIMIT:
+        folder, rel = todo.pop(0)
+        try:
+            with os.scandir(folder) as entries:
+                for entry in entries:
+                    seen += 1
+                    item = entry_item(entry, rel)
+                    if not item:
+                        continue
+                    if not needle or needle in entry.name.lower():
+                        result.append(item)
+                    if needle and item["type"] == "folder":      # a search looks inside folders too
+                        todo.append((Path(entry.path), "/".join(filter(None, (rel, entry.name)))))
+        except OSError:
+            continue
+        if not needle:
+            break
+    result.sort(key=lambda f: (f["type"] == "file", f["name"].lower() if f["type"] == "folder" else "", -f["modified"]))
+    return result[:1000]
 
 
 @app.api_route("/api/drives/{drive_id}/download", methods=["GET", "HEAD"])
 def download(drive_id: int, name: str, request: Request):
-    path = file_in(get_drive(drive_id, request), name)
-    return FileResponse(path, filename=name, media_type="application/octet-stream")  # supports Range
+    path, parts = locate(get_drive(drive_id, request), name, "file")
+    return FileResponse(path, filename=parts[-1], media_type="application/octet-stream")  # supports Range
 
 
 @app.delete("/api/drives/{drive_id}/files", dependencies=[Depends(owner)])
 def delete_file(drive_id: int, name: str, request: Request):
-    file_in(get_drive(drive_id, request, True), name).unlink()
-    log(request, f"Deleted {name}")
+    path, parts = locate(get_drive(drive_id, request, True), name)
+    if not parts:
+        raise HTTPException(400, "Choose a file or folder to delete")
+    try:
+        shutil.rmtree(path) if path.is_dir() else path.unlink()
+    except OSError:
+        raise HTTPException(500, "Some items could not be deleted. They may be in use.")
+    log(request, f"Deleted {'/'.join(parts)}")
     return {"ok": True}
+
+
+@app.post("/api/drives/{drive_id}/folders", dependencies=[Depends(owner)])
+def new_folder(drive_id: int, body: Folder, request: Request):
+    parts = upload_parts(body.path)
+    if not parts:
+        raise HTTPException(400, "Enter a folder name")
+    ensure_dir(root_of(get_drive(drive_id, request, True)), parts)
+    log(request, f"Created folder {'/'.join(parts)}")
+    return {"ok": True, "path": "/".join(parts)}
 
 
 def part_of(upload_id, request):
@@ -486,28 +593,32 @@ def part_of(upload_id, request):
 
 
 def finish(upload, drive, part):
-    root, name, n = root_of(drive), upload["name"], 1
-    while os.path.lexists(root / name):    # never overwrite an existing file
+    parts = upload_parts(upload["folder"] or "")
+    dest, name, n = ensure_dir(root_of(drive), parts), upload["name"], 1
+    while os.path.lexists(dest / name):    # never overwrite an existing file
         if n > 10000:
             raise HTTPException(409, "Too many files share this name. Rename it and try again.")
         name = numbered(upload["name"], n)
         n += 1
-    os.replace(part, root / name)
+    os.replace(part, dest / name)
     query("DELETE FROM uploads WHERE id=?", (upload["id"],))
-    return name
+    return "/".join([*parts, name])
 
 
 @app.post("/api/uploads", dependencies=[Depends(owner)])
 async def new_upload(body: NewUpload, request: Request):
     async with init_lock:
         drive = get_drive(body.drive, request, True)
-        tmp = root_of(drive) / TMP
+        root = root_of(drive)
+        tmp = root / TMP
         if tmp.is_symlink():
             raise HTTPException(503, "The temporary folder on this drive is a link. Remove it.")
         tmp.mkdir(exist_ok=True)
-        name = clean_name(body.name)
-        for row in query("SELECT * FROM uploads WHERE drive=? AND name=? AND size=? AND fingerprint=?",
-                         (body.drive, name, body.size, body.fingerprint)):
+        name, parts = clean_name(body.name), upload_parts(body.folder)
+        ensure_dir(root, parts, create=False)          # fail early if a file is in the way
+        folder = "/".join(parts)
+        for row in query("SELECT * FROM uploads WHERE drive=? AND name=? AND size=? AND fingerprint=? AND folder=?",
+                         (body.drive, name, body.size, body.fingerprint, folder)):
             part = tmp / (row["id"] + ".part")
             if part.is_file() and not part.is_symlink():
                 return {"id": row["id"], "offset": part.stat().st_size, "done": False}
@@ -517,9 +628,10 @@ async def new_upload(body: NewUpload, request: Request):
         upload_id = secrets.token_hex(16)
         part = tmp / (upload_id + ".part")
         part.touch()
-        query("INSERT INTO uploads VALUES(?,?,?,?,?)", (upload_id, body.drive, name, body.size, body.fingerprint))
+        query("INSERT INTO uploads(id,drive,name,size,fingerprint,folder) VALUES(?,?,?,?,?,?)",
+              (upload_id, body.drive, name, body.size, body.fingerprint, folder))
         if body.size == 0:
-            finish({"id": upload_id, "name": name}, drive, part)
+            finish({"id": upload_id, "name": name, "folder": folder}, drive, part)
         return {"id": upload_id, "offset": 0, "done": body.size == 0}
 
 
@@ -564,6 +676,56 @@ def cancel(upload_id: str, request: Request):
     return {"ok": True}
 
 
+RUNTIME = {"lan": False, "port": 8000}
+
+
+def lan_address():
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            probe.connect(("10.255.255.255", 1))        # sends nothing, only picks the network card
+            return probe.getsockname()[0]
+    except OSError:
+        return None
+
+
+def web_address(url):
+    parsed = urlparse(url.strip())
+    if parsed.scheme not in ("http", "https") or not parsed.hostname or parsed.username or parsed.password:
+        raise HTTPException(400, "Enter a full web address that starts with https:// or http://")
+    return parsed._replace(fragment="").geturl()
+
+
+@app.get("/api/connect", dependencies=[Depends(owner)])
+async def connect_links():
+    ts = await asyncio.to_thread(launcher.tailscale_info)
+    links = []
+    if ts["name"]:
+        links.append({"kind": "tailscale", "label": "Tailscale address", "url": "https://" + ts["name"], "mode": ts["mode"]})
+    if RUNTIME["lan"] and (ip := lan_address()):
+        links.append({"kind": "network", "label": "Same Wi-Fi", "url": f"http://{ip}:{RUNTIME['port']}", "mode": "lan"})
+    custom = setting("public_url") or ""
+    if custom:
+        links.append({"kind": "custom", "label": "Your own link", "url": custom, "mode": "custom"})
+    return {"links": links, "custom": custom, "port": RUNTIME["port"], "tailscale": bool(launcher.tailscale_path())}
+
+
+@app.put("/api/connect/custom", dependencies=[Depends(owner)])
+def set_custom_link(body: Link, request: Request):
+    if body.url.strip():
+        save_setting("public_url", web_address(body.url))
+    else:
+        query("DELETE FROM settings WHERE key='public_url'")
+    log(request, "Changed the shareable link")
+    return {"ok": True}
+
+
+@app.get("/api/connect/qr.svg", dependencies=[Depends(owner)])
+def qr_code(url: str = Query(max_length=300)):
+    buffer = io.BytesIO()
+    segno.make(web_address(url), error="m").save(buffer, kind="svg", scale=8, border=2, dark="#0a0800", light="#ffffff", xmldecl=False)
+    return Response(buffer.getvalue(), media_type="image/svg+xml")
+
+
 app.mount("/", StaticFiles(directory=BASE / "static", html=True))
 
 if __name__ == "__main__":
@@ -578,7 +740,6 @@ if __name__ == "__main__":
     args.add_argument("--autostart", action="store_true", help="Windows: start Nevo Space when you sign in")
     args.add_argument("--reset-password", action="store_true", help="set a new password and turn two-step off")
     opts = args.parse_args()
-    import launcher
     if opts.install or opts.autostart:
         extra = " ".join(a for a in sys.argv[1:] if a not in ("--install", "--autostart"))
         launcher.shortcuts(opts.install, opts.autostart, extra)
@@ -595,5 +756,6 @@ if __name__ == "__main__":
     print(f"  NEVO SPACE  ->  http://localhost:{opts.port}")
     if not setting("password"):
         print(f"  Setup code  ->  {SETUP_CODE}\n")
+    RUNTIME.update(lan=opts.lan, port=opts.port)
     launcher.after_start(opts.port, (FROZEN or opts.open) and not opts.no_browser, opts.share)
     uvicorn.run(app, host="0.0.0.0" if opts.lan else "127.0.0.1", port=opts.port, server_header=False)

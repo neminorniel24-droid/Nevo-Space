@@ -8,7 +8,7 @@ The human owner's guides are `README.md` (explanations) and `COMMANDS.md` (every
 
 Nevo Space is a self-hosted personal cloud for **one owner**. A small Python (FastAPI) web server runs on the owner's computer and stores uploaded files in a folder called `NevoSpace` on a drive the owner connects. The owner reaches it from a browser, locally at `http://localhost:8000` or from anywhere through Tailscale.
 
-- Chunked and resumable uploads, resumable downloads, search, delete, multiple drives, per-drive private or public setting.
+- Chunked and resumable uploads (files and whole folders), resumable downloads, folders, search, delete, a Connect a device dialog with link and QR code, multiple drives, per-drive private or public setting.
 - Password and optional two-step sign-in (TOTP). Lockout, security headers, activity log.
 - Windows: also built into `NevoSpace.exe` (GitHub Actions workflow `build-windows-app`).
 - Default port: `8000`. Listens on `127.0.0.1` only unless `--lan` is used.
@@ -296,7 +296,7 @@ Rules for changes:
 
 - Keep the server dependency list small (`requirements.txt` pins versions).
 - Any new endpoint that changes state must require the owner session and the `X-Nevo: 1` header. Add a test.
-- Treat file names as hostile. Use `clean_name`, never follow symlinks, never serve `.nevo_drive` or the `.nevo_tmp` folder.
+- Treat file names as hostile. Use `clean_name`, never follow symlinks, never serve `.nevo_drive` or the `.nevo_tmp` folder. Paths from the browser go through `locate()` (existing items) or `upload_parts()` and `ensure_dir()` (uploads), never straight into `Path`.
 - Upload code must stay resumable: a chunk is accepted only at the exact saved offset.
 - Update `README.md` and `COMMANDS.md` when behaviour or options change. No emoji in documentation.
 - If you add an option to `main.py`, document it in `README.md` (Configuration) and `COMMANDS.md` (section 8).

@@ -108,8 +108,12 @@ def test_totp_standard_vector():
     assert sec.totp("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", 1) == "287082"
 
 
-def test_cannot_publish_the_app(me):
-    for path in (main.BASE.parent, main.BASE):
+def test_cannot_publish_the_app(me, tmp_path, monkeypatch):
+    # use a copy named like the real app folder, so the result does not depend on where the repo is checked out
+    app = tmp_path / "NevoSpace"
+    (app / "static").mkdir(parents=True)
+    monkeypatch.setattr(main, "BASE", app)
+    for path in (tmp_path, app):
         assert me.post("/api/drives", json={"name": "x", "path": str(path)}).status_code == 400
 
 
@@ -126,6 +130,7 @@ def test_long_duplicate_names(me, tmp_path):
     assert len(me.get(f"/api/drives/{d}/files").json()) == 3
 
 
+@pytest.mark.skipif(os.name == "nt", reason="byte-string paths are a Linux and macOS case")
 def test_odd_filename_does_not_break_listing(me, tmp_path):
     d = add(me, tmp_path)
     try:
@@ -141,3 +146,67 @@ def test_outsiders_cannot_lock_out_the_computer(me):
         sec.failed(f"10.0.0.{n}")
     assert sec.locked("8.8.8.8") and not sec.locked("127.0.0.1", True)
     assert sec.client_group("2001:db8::1") == sec.client_group("2001:db8::2")
+
+
+def upload_in(me, drive, data, name, folder):
+    info = me.post("/api/uploads", json={"drive": drive, "name": name, "size": len(data),
+                                         "fingerprint": "f", "folder": folder})
+    assert info.status_code == 200, info.text
+    info = info.json()
+    return info if info["done"] else me.put(f"/api/uploads/{info['id']}?offset=0", content=data).json()
+
+
+def test_folder_upload_browse_download_delete(me, tmp_path):
+    d = add(me, tmp_path)
+    assert upload_in(me, d, b"one", "a.txt", "photos/2026/trip")["done"]
+    assert upload_in(me, d, b"two", "b.txt", "photos")["done"]
+    assert (tmp_path / "NevoSpace" / "photos" / "2026" / "trip" / "a.txt").read_bytes() == b"one"
+    top = me.get(f"/api/drives/{d}/files").json()
+    assert [(f["name"], f["type"]) for f in top] == [("photos", "folder")]
+    inner = me.get(f"/api/drives/{d}/files", params={"path": "photos"}).json()
+    assert [(f["name"], f["type"]) for f in inner] == [("2026", "folder"), ("b.txt", "file")]
+    found = me.get(f"/api/drives/{d}/files", params={"q": "a.txt"}).json()
+    assert found[0]["path"] == "photos/2026/trip"
+    got = me.get(f"/api/drives/{d}/download", params={"name": "photos/2026/trip/a.txt"})
+    assert got.content == b"one"
+    assert me.get(f"/api/drives/{d}/download", params={"name": "photos"}).status_code == 404
+    assert me.delete(f"/api/drives/{d}/files", params={"name": "photos"}).status_code == 200
+    assert me.get(f"/api/drives/{d}/files").json() == []
+
+
+def test_folder_paths_cannot_escape(me, tmp_path):
+    d = add(me, tmp_path)
+    (tmp_path / "secret.txt").write_text("no")
+    assert upload_in(me, d, b"x", "x.txt", "../../escape")["done"]
+    assert not (tmp_path / "escape").exists()
+    for bad in ("..", "../secret.txt", "a/../../secret.txt", "/etc", "a\\..\\b", ".nevo_tmp"):
+        assert me.get(f"/api/drives/{d}/files", params={"path": bad}).status_code == 404
+        assert me.get(f"/api/drives/{d}/download", params={"name": bad}).status_code == 404
+    assert me.delete(f"/api/drives/{d}/files", params={"name": ""}).status_code == 400
+    assert me.delete(f"/api/drives/{d}/files", params={"name": ".."}).status_code == 404
+    assert (tmp_path / "secret.txt").exists()
+
+
+def test_file_in_the_way_of_a_folder(me, tmp_path):
+    d = add(me, tmp_path)
+    assert upload(me, d, b"x", "pics").json()["done"]
+    r = me.post("/api/uploads", json={"drive": d, "name": "a.txt", "size": 1, "fingerprint": "g", "folder": "pics"})
+    assert r.status_code == 400
+
+
+def test_create_folder(me, tmp_path):
+    d = add(me, tmp_path)
+    assert me.post(f"/api/drives/{d}/folders", json={"path": "docs/work"}).status_code == 200
+    assert (tmp_path / "NevoSpace" / "docs" / "work").is_dir()
+    assert client().post(f"/api/drives/{d}/folders", json={"path": "x"}).status_code == 401
+
+
+def test_connect_link_and_qr(me):
+    assert client().get("/api/connect").status_code == 401
+    assert me.put("/api/connect/custom", json={"url": "javascript:alert(1)"}).status_code == 400
+    assert me.put("/api/connect/custom", json={"url": "https://files.example.com/"}).status_code == 200
+    links = me.get("/api/connect").json()["links"]
+    assert any(l["kind"] == "custom" and l["url"] == "https://files.example.com/" for l in links)
+    qr = me.get("/api/connect/qr.svg", params={"url": "https://files.example.com/"})
+    assert qr.status_code == 200 and qr.headers["content-type"].startswith("image/svg+xml") and b"<svg" in qr.content
+    assert me.get("/api/connect/qr.svg", params={"url": "file:///etc/passwd"}).status_code == 400
